@@ -1,0 +1,68 @@
+name: Build Windows Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag"
+        required: true
+        default: "v1.0.0"
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Publish self-contained Windows executable
+        shell: pwsh
+        run: |
+          dotnet publish PDFOCRExtractor.csproj -c Release -r win-x64 --self-contained true `
+            -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
+            -p:DebugType=None -p:DebugSymbols=false -o publish
+          Copy-Item -Recurse tessdata publish/tessdata -Force
+
+      - name: Verify executable
+        shell: pwsh
+        run: |
+          $exe = "publish/PDFOCRExtractor.exe"
+          if (-not (Test-Path $exe)) { throw "Expected executable was not built: $exe" }
+          Get-Item $exe | Format-List Name, Length, LastWriteTime
+
+      - name: Package release archive
+        shell: pwsh
+        run: |
+          Compress-Archive -Path publish/PDFOCRExtractor.exe, publish/tessdata -DestinationPath PDFOCRExtractor-win-x64.zip -Force
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PDFOCRExtractor-win-x64
+          path: PDFOCRExtractor-win-x64.zip
+          if-no-files-found: error
+
+      - name: Publish GitHub release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          $asset = "PDFOCRExtractor-win-x64.zip"
+          gh release view $env:TAG *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $env:TAG $asset --clobber
+          } else {
+            gh release create $env:TAG $asset --title "PDFOCRExtractor $env:TAG" --notes "Windows x64 release with bundled Tesseract data, built from commit ${{ github.sha }} by GitHub Actions."
+          }
