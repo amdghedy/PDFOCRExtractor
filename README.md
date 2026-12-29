@@ -2,6 +2,10 @@
 
 A Windows Forms desktop utility that scans a folder of PDF files, extracts text (using the PDF text layer when available and OCR via iText7, DocNet/PDFium and Tesseract otherwise), and exports the results to an Excel workbook with ClosedXML.
 
+## Screenshot
+
+![PDFOCRExtractor main window](screenshots/pdf-ocr-extractor.png)
+
 ## Features
 
 - Browse a PDF folder, optionally search subfolders, and filter files by pattern (default `*.pdf`).
