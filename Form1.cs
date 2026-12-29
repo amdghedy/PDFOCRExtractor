@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Imaging;
@@ -26,13 +26,135 @@ namespace PDFOCRExtractor
         private CancellationTokenSource? _cancellationTokenSource;
         private bool _isProcessing = false;
         private string _rootFolderPath = "";
+        private AppSettings _settings = new AppSettings();
 
         public Form1()
         {
             InitializeComponent();
             // Use the dynamic path
             tesseractDataPath = GetTesseractDataPath();
+            _settings = AppSettings.Load();
+            ApplySettings();
+            WireDragAndDrop();
+            FormClosing += Form1_FormClosing;
             SetupInitialUI();
+        }
+
+        private void ApplySettings()
+        {
+            if (!string.IsNullOrWhiteSpace(_settings.Prefix)) txtPrefix.Text = _settings.Prefix;
+            if (!string.IsNullOrWhiteSpace(_settings.FileFilter)) txtFileFilter.Text = _settings.FileFilter;
+            chkRecursive.Checked = _settings.SearchSubfolders;
+            chkExportCsvJson.Checked = _settings.ExportCsvAndJson;
+            numMaxPages.Value = Math.Max(0, Math.Min(_settings.MaxPagesPerPdf, (int)numMaxPages.Maximum));
+
+            string lang = string.IsNullOrWhiteSpace(_settings.OcrLanguage) ? "eng" : _settings.OcrLanguage;
+            if (!cmbOcrLanguage.Items.Contains(lang)) cmbOcrLanguage.Items.Add(lang);
+            cmbOcrLanguage.SelectedItem = lang;
+        }
+
+        private void SaveSettings()
+        {
+            _settings.Prefix = txtPrefix.Text?.Trim() ?? "SYS";
+            _settings.FileFilter = txtFileFilter.Text?.Trim() ?? "*.pdf";
+            _settings.SearchSubfolders = chkRecursive.Checked;
+            _settings.ExportCsvAndJson = chkExportCsvJson.Checked;
+            _settings.OcrLanguage = GetOcrLanguage();
+            _settings.RootFolder = _rootFolderPath;
+            _settings.MaxPagesPerPdf = (int)numMaxPages.Value;
+            _settings.Save();
+        }
+
+        private void Form1_FormClosing(object? sender, FormClosingEventArgs e)
+        {
+            SaveSettings();
+        }
+
+        private void WireDragAndDrop()
+        {
+            AllowDrop = true;
+            DragEnter += Form1_DragEnter;
+            DragDrop += Form1_DragDrop;
+            lstPdfFiles.AllowDrop = true;
+            lstPdfFiles.DragEnter += Form1_DragEnter;
+            lstPdfFiles.DragDrop += Form1_DragDrop;
+        }
+
+        private void Form1_DragEnter(object? sender, DragEventArgs e)
+        {
+            if (e.Data != null && e.Data.GetDataPresent(DataFormats.FileDrop))
+            {
+                e.Effect = DragDropEffects.Copy;
+            }
+        }
+
+        private void Form1_DragDrop(object? sender, DragEventArgs e)
+        {
+            if (_isProcessing) return;
+            if (e.Data == null || !e.Data.GetDataPresent(DataFormats.FileDrop)) return;
+
+            var paths = e.Data.GetData(DataFormats.FileDrop) as string[];
+            string? folder = paths?.FirstOrDefault(Directory.Exists);
+            if (folder == null) return;
+
+            txtPdfPath.Text = folder;
+            _rootFolderPath = folder;
+            LogMessage($"Selected root folder (drag & drop): {folder}");
+            LoadPdfFilesFromFolder(folder);
+        }
+
+        private string GetOcrLanguage()
+        {
+            string lang = cmbOcrLanguage.SelectedItem?.ToString() ?? cmbOcrLanguage.Text;
+            return string.IsNullOrWhiteSpace(lang) ? "eng" : lang.Trim();
+        }
+
+        private IEnumerable<string> GetRequiredTrainedData()
+        {
+            return GetOcrLanguage()
+                .Split('+', StringSplitOptions.RemoveEmptyEntries)
+                .Select(l => l.Trim() + ".traineddata")
+                .Where(f => f.Length > ".traineddata".Length);
+        }
+
+        private bool AreTrainedDataPresent(out List<string> missing)
+        {
+            missing = new List<string>();
+            foreach (var file in GetRequiredTrainedData())
+            {
+                if (!File.Exists(Path.Combine(tesseractDataPath, file)))
+                {
+                    missing.Add(file);
+                }
+            }
+            return missing.Count == 0;
+        }
+
+        private bool MatchesAnySignaturePattern(string line)
+        {
+            var patterns = _settings.SignaturePatterns;
+            if (patterns == null || patterns.Length == 0) return false;
+
+            foreach (var pattern in patterns)
+            {
+                if (string.IsNullOrWhiteSpace(pattern)) continue;
+                try
+                {
+                    if (Regex.IsMatch(line, pattern, RegexOptions.IgnoreCase)) return true;
+                }
+                catch
+                {
+                    // Ignore a bad user-supplied pattern instead of crashing the extraction.
+                }
+            }
+            return false;
+        }
+
+        private string GetSubjectStartPattern()
+        {
+            return string.IsNullOrWhiteSpace(_settings.SubjectPattern)
+                ? @"^\s*Subject\s*[:=]?\s*"
+                : _settings.SubjectPattern;
         }
 
         private void SetupInitialUI()
@@ -58,22 +180,20 @@ namespace PDFOCRExtractor
             if (!Directory.Exists(tesseractDataPath))
             {
                 LogMessage($"WARNING: Tesseract data folder not found at: {tesseractDataPath}");
-                LogMessage("Please download 'eng.traineddata' from:");
+                LogMessage("Please download the traineddata files you need from:");
                 LogMessage("https://github.com/tesseract-ocr/tessdata");
-                LogMessage("and place it in C:\\tessdata folder.");
+                LogMessage("and place them in C:\\tessdata folder.");
+                return;
+            }
+
+            if (!AreTrainedDataPresent(out var missing))
+            {
+                LogMessage($"WARNING: missing Tesseract data for language '{GetOcrLanguage()}': {string.Join(", ", missing)}");
+                LogMessage("Download the files from: https://github.com/tesseract-ocr/tessdata");
             }
             else
             {
-                string engFile = Path.Combine(tesseractDataPath, "eng.traineddata");
-                if (!File.Exists(engFile))
-                {
-                    LogMessage($"WARNING: 'eng.traineddata' not found in {tesseractDataPath}");
-                    LogMessage("Download it from: https://github.com/tesseract-ocr/tessdata");
-                }
-                else
-                {
-                    LogMessage("✓ Tesseract data found. Ready for OCR processing.");
-                }
+                LogMessage($"✓ Tesseract data found ({GetOcrLanguage()}). Ready for OCR processing.");
             }
         }
 
@@ -336,14 +456,21 @@ namespace PDFOCRExtractor
                 return;
             }
 
-            // Check if Tesseract data exists
-            if (!Directory.Exists(tesseractDataPath) ||
-                !File.Exists(Path.Combine(tesseractDataPath, "eng.traineddata")))
+            // Check if Tesseract data exists for every selected OCR language
+            bool dataFolderExists = Directory.Exists(tesseractDataPath);
+            var missingData = new List<string>();
+            bool dataPresent = dataFolderExists && AreTrainedDataPresent(out missingData);
+
+            if (!dataPresent)
             {
+                string missingList = dataFolderExists && missingData.Count > 0
+                    ? string.Join(", ", missingData)
+                    : "traineddata files";
+
                 var result = MessageBox.Show(
-                    "Tesseract OCR data is missing. Would you like to download it now?\n\n" +
+                    $"Tesseract OCR data is missing ({missingList}). Would you like to download it now?\n\n" +
                     "Download from: https://github.com/tesseract-ocr/tessdata\n" +
-                    "Place 'eng.traineddata' in C:\\tessdata folder.",
+                    "Place the .traineddata files in C:\\tessdata folder.",
                     "Tesseract Data Missing",
                     MessageBoxButtons.YesNo,
                     MessageBoxIcon.Warning);
@@ -392,7 +519,7 @@ namespace PDFOCRExtractor
             LogMessage($"Total PDF files to process: {_pdfFiles.Count}");
             LogMessage($"Output Excel: {excelPath}");
             LogMessage($"File prefix used: '{txtPrefix.Text?.Trim() ?? "SYS"}'");
-            LogMessage($"File filter used: {txtFileFilter.Text?.Trim() ?? "*.pdf"}");
+            LogMessage($"File filter used: '{txtFileFilter.Text?.Trim() ?? "*.pdf"}'");
             LogMessage($"Search subfolders: {(chkRecursive.Checked ? "Yes" : "No")}");
             LogMessage("========================================");
 
@@ -526,7 +653,7 @@ namespace PDFOCRExtractor
 
                 // Format headers
                 FormatHeaders(allExtractedDataSheet, 1, 6);
-                FormatHeaders(allStructuredDataSheet, 1, 6);
+                FormatHeaders(allStructuredDataSheet, 1, 8);
 
                 int extractedDataRow = 2;
                 int structuredDataRow = 2;
@@ -535,6 +662,8 @@ namespace PDFOCRExtractor
                 int errorCount = 0;
 
                 var processingResults = new List<FileProcessingResult>();
+                var exportPageRows = new List<ExportPageRow>();
+                var exportStructuredRows = new List<ExportStructuredRow>();
 
                 // Process each PDF file
                 for (int fileIndex = 0; fileIndex < _pdfFiles.Count; fileIndex++)
@@ -586,6 +715,16 @@ namespace PDFOCRExtractor
                             allExtractedDataSheet.Cell(extractedDataRow, 4).Style.Alignment.WrapText = true;
                             allExtractedDataSheet.Cell(extractedDataRow, 5).Style.NumberFormat.Format = "0.00%";
 
+                            exportPageRows.Add(new ExportPageRow
+                            {
+                                FileName = fileName,
+                                RelativePath = relativePath,
+                                PageNumber = pageData.PageNumber,
+                                ExtractedText = pageData.ExtractedText,
+                                Confidence = pageData.Confidence,
+                                Source = pageData.Source
+                            });
+
                             extractedDataRow++;
                         }
 
@@ -604,6 +743,18 @@ namespace PDFOCRExtractor
 
                             allStructuredDataSheet.Cell(structuredDataRow, 4).Style.Alignment.WrapText = true;
                             allStructuredDataSheet.Cell(structuredDataRow, 8).Style.NumberFormat.Format = "0.00%";
+
+                            exportStructuredRows.Add(new ExportStructuredRow
+                            {
+                                FileName = fileName,
+                                RelativePath = relativePath,
+                                DocumentName = structuredData.DocumentName,
+                                Subject = structuredData.SubjectText,
+                                SignatureReached = structuredData.ReachedSignature,
+                                LinesExtracted = structuredData.SubjectLineCount,
+                                SourcePage = structuredData.SourcePage,
+                                Confidence = structuredData.Confidence
+                            });
 
                             structuredDataRow++;
                         }
@@ -696,6 +847,28 @@ namespace PDFOCRExtractor
                     LogMessage($"ERROR saving Excel file: {ex.Message}");
                     throw;
                 }
+
+                // Optional CSV / JSON copies next to the Excel file
+                if (chkExportCsvJson.Checked)
+                {
+                    try
+                    {
+                        string pagesCsv = Exporters.PagesCsvPath(excelPath);
+                        string structuredCsv = Exporters.StructuredCsvPath(excelPath);
+                        string jsonPath = Exporters.JsonPath(excelPath);
+
+                        Exporters.ExportCsv(pagesCsv, structuredCsv, exportPageRows, exportStructuredRows);
+                        Exporters.ExportJson(jsonPath, exportPageRows, exportStructuredRows);
+
+                        LogMessage($"✓ CSV saved: {pagesCsv}");
+                        LogMessage($"✓ CSV saved: {structuredCsv}");
+                        LogMessage($"✓ JSON saved: {jsonPath}");
+                    }
+                    catch (Exception ex)
+                    {
+                        LogMessage($"ERROR saving CSV/JSON: {ex.Message}");
+                    }
+                }
             }
 
             UpdateProgress(100);
@@ -735,6 +908,12 @@ namespace PDFOCRExtractor
             if (totalPages == 0)
             {
                 throw new Exception("PDF contains no pages");
+            }
+
+            if (_settings.MaxPagesPerPdf > 0 && totalPages > _settings.MaxPagesPerPdf)
+            {
+                LogMessage($"  Limiting extraction to the first {_settings.MaxPagesPerPdf} of {totalPages} pages.");
+                totalPages = _settings.MaxPagesPerPdf;
             }
 
             // Process each page
@@ -866,16 +1045,20 @@ namespace PDFOCRExtractor
 
             try
             {
-                // Check if Tesseract engine file exists
-                string engFile = Path.Combine(tesseractDataPath, "eng.traineddata");
-                if (!File.Exists(engFile))
+                // Check if Tesseract language data exists
+                string ocrLanguage = GetOcrLanguage();
+                foreach (var trainedFile in GetRequiredTrainedData())
                 {
-                    LogMessage($"    → Tesseract data file not found: {engFile}");
-                    return ("[OCR Error: Tesseract data file not found]", 0.0f);
+                    string trainedPath = Path.Combine(tesseractDataPath, trainedFile);
+                    if (!File.Exists(trainedPath))
+                    {
+                        LogMessage($"    → Tesseract data file not found: {trainedPath}");
+                        return ("[OCR Error: Tesseract data file not found]", 0.0f);
+                    }
                 }
 
                 using (var docReader = DocLib.Instance.GetDocReader(pdfPath, new PageDimensions(1080, 1920)))
-                using (var engine = new TesseractEngine(tesseractDataPath, "eng", EngineMode.Default))
+                using (var engine = new TesseractEngine(tesseractDataPath, ocrLanguage, EngineMode.Default))
                 {
                     var pageReader = docReader?.GetPageReader(pageNum - 1);
                     if (pageReader == null)
@@ -950,8 +1133,20 @@ namespace PDFOCRExtractor
                 // Split text into lines for processing
                 var lines = text.Split(new[] { '\r', '\n' }, StringSplitOptions.None);
 
-                // Method 1: Look for "ur Ref.:" pattern
-                var urRefMatch = Regex.Match(text, @"ur\s+Ref\.?\s*[:=]?\s*([^\r\n]+)", RegexOptions.IgnoreCase | RegexOptions.Multiline);
+                // Method 1: Look for "ur Ref.:" pattern (configurable through settings.json)
+                string urRefPattern = string.IsNullOrWhiteSpace(_settings.UrRefPattern)
+                    ? @"ur\s+Ref\.?\s*[:=]?\s*([^\r\n]+)"
+                    : _settings.UrRefPattern;
+
+                Match urRefMatch;
+                try
+                {
+                    urRefMatch = Regex.Match(text, urRefPattern, RegexOptions.IgnoreCase | RegexOptions.Multiline);
+                }
+                catch
+                {
+                    urRefMatch = Regex.Match(text, @"ur\s+Ref\.?\s*[:=]?\s*([^\r\n]+)", RegexOptions.IgnoreCase | RegexOptions.Multiline);
+                }
                 if (urRefMatch.Success && urRefMatch.Groups.Count > 1)
                 {
                     documentName = urRefMatch.Groups[1].Value.Trim();
@@ -982,7 +1177,7 @@ namespace PDFOCRExtractor
                 int subjectStartIndex = -1;
                 for (int i = 0; i < lines.Length; i++)
                 {
-                    if (Regex.IsMatch(lines[i], @"^\s*Subject\s*[:=]?\s*", RegexOptions.IgnoreCase))
+                    if (Regex.IsMatch(lines[i], GetSubjectStartPattern(), RegexOptions.IgnoreCase))
                     {
                         subjectStartIndex = i;
                         foundSubject = true;
@@ -999,7 +1194,7 @@ namespace PDFOCRExtractor
 
                     // Get the rest of the subject line after "Subject:"
                     var subjectLine = lines[subjectStartIndex];
-                    var subjectMatch = Regex.Match(subjectLine, @"^\s*Subject\s*[:=]?\s*(.*)", RegexOptions.IgnoreCase);
+                    var subjectMatch = Regex.Match(subjectLine, GetSubjectStartPattern() + "(.*)", RegexOptions.IgnoreCase);
                     if (subjectMatch.Success && subjectMatch.Groups.Count > 1)
                     {
                         var firstPart = subjectMatch.Groups[1].Value.Trim();
@@ -1015,11 +1210,7 @@ namespace PDFOCRExtractor
                         string currentLine = lines[i].Trim();
 
                         // Check for signature patterns - these mark the end of the subject content
-                        if (Regex.IsMatch(currentLine, @"^\s*Yours\s+faithfully[,\.]?\s*$", RegexOptions.IgnoreCase) ||
-                            Regex.IsMatch(currentLine, @"^\s*Yours\s+sincerely[,\.]?\s*$", RegexOptions.IgnoreCase) ||
-                            Regex.IsMatch(currentLine, @"^\s*Regards[,\.]?\s*$", RegexOptions.IgnoreCase) ||
-                            Regex.IsMatch(currentLine, @"^\s*Best\s+regards[,\.]?\s*$", RegexOptions.IgnoreCase) ||
-                            Regex.IsMatch(currentLine, @"^\s*Sincerely[,\.]?\s*$", RegexOptions.IgnoreCase))
+                        if (MatchesAnySignaturePattern(currentLine))
                         {
                             LogMessage($"    → Found signature pattern: '{currentLine}'");
                             foundSignature = true;
@@ -1038,8 +1229,7 @@ namespace PDFOCRExtractor
                                 if (i + j < lines.Length)
                                 {
                                     string nextLine = lines[i + j].Trim();
-                                    if (Regex.IsMatch(nextLine, @"^\s*Yours\s+faithfully[,\.]?\s*$", RegexOptions.IgnoreCase) ||
-                                        Regex.IsMatch(nextLine, @"^\s*Yours\s+sincerely[,\.]?\s*$", RegexOptions.IgnoreCase))
+                                    if (MatchesAnySignaturePattern(nextLine))
                                     {
                                         LogMessage($"    → Found precursor to signature: '{currentLine}'");
                                         reachedSignature = true;
@@ -1151,11 +1341,7 @@ namespace PDFOCRExtractor
                     if (inContent)
                     {
                         // Check for signature/end patterns
-                        if (Regex.IsMatch(line, @"^\s*Yours\s+faithfully[,\.]?\s*$", RegexOptions.IgnoreCase) ||
-                            Regex.IsMatch(line, @"^\s*Yours\s+sincerely[,\.]?\s*$", RegexOptions.IgnoreCase) ||
-                            Regex.IsMatch(line, @"^\s*Regards[,\.]?\s*$", RegexOptions.IgnoreCase) ||
-                            Regex.IsMatch(line, @"^\s*Best\s+regards[,\.]?\s*$", RegexOptions.IgnoreCase) ||
-                            Regex.IsMatch(line, @"^\s*Sincerely[,\.]?\s*$", RegexOptions.IgnoreCase))
+                        if (MatchesAnySignaturePattern(line))
                         {
                             foundEnd = true;
                             break;
@@ -1163,8 +1349,7 @@ namespace PDFOCRExtractor
 
                         // Also check for common closing patterns
                         if (i > 0 && Regex.IsMatch(lines[i - 1].Trim(), @"^\s*Thank\s+you[,\.]?\s*$", RegexOptions.IgnoreCase) &&
-                            (Regex.IsMatch(line, @"^\s*Yours\s+faithfully[,\.]?\s*$", RegexOptions.IgnoreCase) ||
-                             Regex.IsMatch(line, @"^\s*Yours\s+sincerely[,\.]?\s*$", RegexOptions.IgnoreCase)))
+                            MatchesAnySignaturePattern(line))
                         {
                             foundEnd = true;
                             break;
@@ -1211,6 +1396,8 @@ namespace PDFOCRExtractor
         private void LogMessage(string message)
         {
             if (string.IsNullOrWhiteSpace(message)) return;
+
+            LogFile.Write(message);
 
             if (txtLog.InvokeRequired)
             {
