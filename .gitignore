@@ -1,0 +1,25 @@
+# Build results
+bin/
+obj/
+publish/
+[Dd]ebug/
+[Rr]elease/
+x64/
+x86/
+
+# Visual Studio
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# Rider / other IDEs
+.idea/
+
+# Local runtime/build artifacts
+*.pdb
+*.dll
+*.exe
+*.deps.json
+*.runtimeconfig.json
