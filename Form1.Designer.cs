@@ -1,4 +1,4 @@
-﻿namespace PDFOCRExtractor
+namespace PDFOCRExtractor
 {
     partial class Form1
     {
@@ -49,6 +49,12 @@
             this.lblPrefix = new System.Windows.Forms.Label();
             this.txtPrefix = new System.Windows.Forms.TextBox();
             this.lblExample = new System.Windows.Forms.Label();
+            this.lblOcrLang = new System.Windows.Forms.Label();
+            this.cmbOcrLanguage = new System.Windows.Forms.ComboBox();
+            this.chkExportCsvJson = new System.Windows.Forms.CheckBox();
+            this.lblMaxPages = new System.Windows.Forms.Label();
+            this.numMaxPages = new System.Windows.Forms.NumericUpDown();
+            ((System.ComponentModel.ISupportInitialize)(this.numMaxPages)).BeginInit();
             this.SuspendLayout();
             // 
             // lblPdf
@@ -195,6 +201,7 @@
             this.txtFileFilter.Location = new System.Drawing.Point(490, 149);
             this.txtFileFilter.Name = "txtFileFilter";
             this.txtFileFilter.Size = new System.Drawing.Size(100, 23);
+            this.txtFileFilter.TabIndex = 15;
             this.txtFileFilter.Text = "*.pdf";
             this.txtFileFilter.TextAlign = System.Windows.Forms.HorizontalAlignment.Center;
             // 
@@ -206,7 +213,7 @@
             this.chkRecursive.Location = new System.Drawing.Point(350, 151);
             this.chkRecursive.Name = "chkRecursive";
             this.chkRecursive.Size = new System.Drawing.Size(120, 19);
-            this.chkRecursive.TabIndex = 15;
+            this.chkRecursive.TabIndex = 14;
             this.chkRecursive.Text = "Search Subfolders";
             this.chkRecursive.UseVisualStyleBackColor = true;
             // 
@@ -215,7 +222,7 @@
             this.lblStats.AutoSize = true;
             this.lblStats.Location = new System.Drawing.Point(20, 226);
             this.lblStats.Name = "lblStats";
-            this.lblStats.Size = new System.Drawing.Size(100, 15);
+            this.lblStats.Size = new System.Drawing.Size(70, 15);
             this.lblStats.TabIndex = 16;
             this.lblStats.Text = "Files Found: 0";
             // 
@@ -233,6 +240,7 @@
             this.txtPrefix.Location = new System.Drawing.Point(120, 99);
             this.txtPrefix.Name = "txtPrefix";
             this.txtPrefix.Size = new System.Drawing.Size(120, 23);
+            this.txtPrefix.TabIndex = 12;
             this.txtPrefix.Text = "SYS";
             this.txtPrefix.TextAlign = System.Windows.Forms.HorizontalAlignment.Center;
             // 
@@ -245,11 +253,75 @@
             this.lblExample.TabIndex = 18;
             this.lblExample.Text = "Examples: SYS, RFI, DOC, MEMO, REPORT";
             // 
+            // lblOcrLang
+            // 
+            this.lblOcrLang.AutoSize = true;
+            this.lblOcrLang.Location = new System.Drawing.Point(135, 226);
+            this.lblOcrLang.Name = "lblOcrLang";
+            this.lblOcrLang.Size = new System.Drawing.Size(84, 15);
+            this.lblOcrLang.TabIndex = 19;
+            this.lblOcrLang.Text = "OCR Language:";
+            // 
+            // cmbOcrLanguage
+            // 
+            this.cmbOcrLanguage.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
+            this.cmbOcrLanguage.FormattingEnabled = true;
+            this.cmbOcrLanguage.Items.AddRange(new object[] {
+            "eng",
+            "ara",
+            "eng+ara",
+            "fra",
+            "deu",
+            "spa",
+            "ita",
+            "rus",
+            "tur"});
+            this.cmbOcrLanguage.Location = new System.Drawing.Point(225, 222);
+            this.cmbOcrLanguage.Name = "cmbOcrLanguage";
+            this.cmbOcrLanguage.Size = new System.Drawing.Size(85, 23);
+            this.cmbOcrLanguage.TabIndex = 20;
+            // 
+            // chkExportCsvJson
+            // 
+            this.chkExportCsvJson.AutoSize = true;
+            this.chkExportCsvJson.Location = new System.Drawing.Point(325, 224);
+            this.chkExportCsvJson.Name = "chkExportCsvJson";
+            this.chkExportCsvJson.Size = new System.Drawing.Size(165, 19);
+            this.chkExportCsvJson.TabIndex = 21;
+            this.chkExportCsvJson.Text = "Also export CSV + JSON";
+            this.chkExportCsvJson.UseVisualStyleBackColor = true;
+            // 
+            // lblMaxPages
+            // 
+            this.lblMaxPages.AutoSize = true;
+            this.lblMaxPages.Location = new System.Drawing.Point(500, 102);
+            this.lblMaxPages.Name = "lblMaxPages";
+            this.lblMaxPages.Size = new System.Drawing.Size(63, 15);
+            this.lblMaxPages.TabIndex = 22;
+            this.lblMaxPages.Text = "Max pages:";
+            // 
+            // numMaxPages
+            // 
+            this.numMaxPages.Location = new System.Drawing.Point(570, 99);
+            this.numMaxPages.Maximum = new decimal(new int[] {
+            10000,
+            0,
+            0,
+            0});
+            this.numMaxPages.Name = "numMaxPages";
+            this.numMaxPages.Size = new System.Drawing.Size(55, 23);
+            this.numMaxPages.TabIndex = 23;
+            // 
             // Form1
             // 
             this.AutoScaleDimensions = new System.Drawing.SizeF(7F, 15F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
-            this.ClientSize = new System.Drawing.Size(624, 551);
+            this.ClientSize = new System.Drawing.Size(640, 551);
+            this.Controls.Add(this.numMaxPages);
+            this.Controls.Add(this.lblMaxPages);
+            this.Controls.Add(this.chkExportCsvJson);
+            this.Controls.Add(this.cmbOcrLanguage);
+            this.Controls.Add(this.lblOcrLang);
             this.Controls.Add(this.lblExample);
             this.Controls.Add(this.txtPrefix);
             this.Controls.Add(this.lblPrefix);
@@ -277,6 +349,7 @@
             this.Name = "Form1";
             this.StartPosition = System.Windows.Forms.FormStartPosition.CenterScreen;
             this.Text = "PDF OCR to Excel Extractor - Custom Prefix Search";
+            ((System.ComponentModel.ISupportInitialize)(this.numMaxPages)).EndInit();
             this.ResumeLayout(false);
             this.PerformLayout();
 
@@ -305,5 +378,10 @@
         private System.Windows.Forms.Label lblPrefix;
         private System.Windows.Forms.TextBox txtPrefix;
         private System.Windows.Forms.Label lblExample;
+        private System.Windows.Forms.Label lblOcrLang;
+        private System.Windows.Forms.ComboBox cmbOcrLanguage;
+        private System.Windows.Forms.CheckBox chkExportCsvJson;
+        private System.Windows.Forms.Label lblMaxPages;
+        private System.Windows.Forms.NumericUpDown numMaxPages;
     }
 }
