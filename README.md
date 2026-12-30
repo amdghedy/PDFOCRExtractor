@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/logo.svg" width="128" height="128" alt="PDFOCRExtractor logo">
+</p>
+
 # PDFOCRExtractor
 
 A Windows Forms desktop utility that scans a folder of PDF files, extracts text (using the PDF text layer when available and OCR via iText7, DocNet/PDFium and Tesseract otherwise), and exports the results to an Excel workbook with ClosedXML.
@@ -64,6 +68,7 @@ dotnet publish -c Release -r win-x64 --self-contained true
 - `AppSettings.cs` - settings load/save (`settings.json`) and the default extraction patterns.
 - `LogFile.cs` - file logging.
 - `Exporters.cs` - CSV and JSON export alongside the workbook.
+- `assets/logo.ico`, `assets/logo.svg` - application logo and exe icon.
 - `.github/workflows/build.yml` - builds the project on every push and pull request.
 
 ## License
